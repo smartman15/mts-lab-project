@@ -1,0 +1,168 @@
+package com.example.concertx
+
+import android.content.Intent
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.example.concertx.adapter.ConcertAdapter
+import com.example.concertx.model.Concert
+import com.example.concertx.utils.SessionManager
+import com.google.android.material.bottomnavigation.BottomNavigationView
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var tvGreeting: TextView
+    private lateinit var etSearch: EditText
+    private lateinit var rvConcerts: RecyclerView
+    private lateinit var bottomNavigation: BottomNavigationView
+
+    private lateinit var sessionManager: SessionManager
+    private lateinit var concertAdapter: ConcertAdapter
+    private var allConcerts: List<Concert> = emptyList()
+
+    companion object {
+        const val EXTRA_USERNAME = "extra_username"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        sessionManager = SessionManager(this)
+
+        // Session check: If user is not logged in, redirect to LoginActivity
+        if (!sessionManager.isLoggedIn()) {
+            val intent = Intent(this, LoginActivity::class.java)
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            startActivity(intent)
+            finish()
+            return
+        }
+
+        setContentView(R.layout.activity_main)
+
+        val username = sessionManager.getUsername() ?: intent.getStringExtra(EXTRA_USERNAME) ?: "User"
+
+        tvGreeting = findViewById(R.id.tvGreeting)
+        etSearch = findViewById(R.id.etSearch)
+        rvConcerts = findViewById(R.id.rvConcerts)
+        bottomNavigation = findViewById(R.id.bottomNavigation)
+
+        tvGreeting.text = "Hello, $username! 👋"
+
+        setupRecyclerView()
+        setupSearchFilter()
+        setupBottomNavigation()
+    }
+
+    private fun setupRecyclerView() {
+        allConcerts = getDummyConcerts()
+        concertAdapter = ConcertAdapter(allConcerts) { concert ->
+            Toast.makeText(this, "Selected: ${concert.title}", Toast.LENGTH_SHORT).show()
+        }
+        rvConcerts.layoutManager = LinearLayoutManager(this)
+        rvConcerts.adapter = concertAdapter
+    }
+
+    private fun setupSearchFilter() {
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                filterConcerts(s.toString())
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun filterConcerts(query: String) {
+        val filteredList = if (query.isEmpty()) {
+            allConcerts
+        } else {
+            allConcerts.filter { concert ->
+                concert.title.contains(query, ignoreCase = true) ||
+                        concert.artist.contains(query, ignoreCase = true) ||
+                        concert.city.contains(query, ignoreCase = true)
+            }
+        }
+        concertAdapter.updateData(filteredList)
+    }
+
+    private fun setupBottomNavigation() {
+        bottomNavigation.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_home -> {
+                    Toast.makeText(this, "Home selected", Toast.LENGTH_SHORT).show()
+                    true
+                }
+                R.id.nav_transactions -> {
+                    Toast.makeText(this, "Transactions feature coming soon!", Toast.LENGTH_SHORT).show()
+                    true
+                }
+                R.id.nav_profile -> {
+                    sessionManager.logoutUser()
+                    Toast.makeText(this, "Logged out successfully!", Toast.LENGTH_SHORT).show()
+                    val intent = Intent(this, LoginActivity::class.java)
+                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    startActivity(intent)
+                    finish()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun getDummyConcerts(): List<Concert> {
+        return listOf(
+            Concert(
+                id = 1,
+                title = "Music of the Spheres Tour",
+                artist = "Coldplay",
+                venue = "GBK Stadium",
+                city = "Jakarta",
+                date = "15 Nov 2025",
+                price = 1500000,
+                description = "Experience Coldplay's incredible live performance.",
+                stock = 50
+            ),
+            Concert(
+                id = 2,
+                title = "+-=÷x Tour",
+                artist = "Ed Sheeran",
+                venue = "JIS Stadium",
+                city = "Jakarta",
+                date = "02 Mar 2025",
+                price = 1200000,
+                description = "Ed Sheeran performing live in Jakarta.",
+                stock = 30
+            ),
+            Concert(
+                id = 3,
+                title = "The Eras Tour",
+                artist = "Taylor Swift",
+                venue = "National Stadium",
+                city = "Singapore",
+                date = "10 Mar 2025",
+                price = 2500000,
+                description = "Taylor Swift live in Singapore.",
+                stock = 15
+            ),
+            Concert(
+                id = 4,
+                title = "Born Pink World Tour",
+                artist = "BLACKPINK",
+                venue = "GBK Stadium",
+                city = "Jakarta",
+                date = "20 Apr 2025",
+                price = 1800000,
+                description = "BLACKPINK world tour performance.",
+                stock = 40
+            )
+        )
+    }
+}
