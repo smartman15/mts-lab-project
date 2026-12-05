@@ -10,7 +10,11 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.android.volley.Request
+import com.android.volley.toolbox.JsonArrayRequest
+import com.android.volley.toolbox.Volley
 import com.example.concertx.adapter.ConcertAdapter
+import com.example.concertx.database.DatabaseHelper
 import com.example.concertx.model.Concert
 import com.example.concertx.utils.SessionManager
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -23,11 +27,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomNavigation: BottomNavigationView
 
     private lateinit var sessionManager: SessionManager
+    private lateinit var dbHelper: DatabaseHelper
     private lateinit var concertAdapter: ConcertAdapter
     private var allConcerts: List<Concert> = emptyList()
 
     companion object {
         const val EXTRA_USERNAME = "extra_username"
+        private const val API_URL = "https://gist.githubusercontent.com/axelkrnwn/31139c9cfee4acee3a36907a8c7e/raw/f4be1d6783d4331363e92b1bc450bf77259ea07c/concertx.json"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +52,8 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_main)
 
+        dbHelper = DatabaseHelper(this)
+
         val username = sessionManager.getUsername() ?: intent.getStringExtra(EXTRA_USERNAME) ?: "User"
 
         tvGreeting = findViewById(R.id.tvGreeting)
@@ -58,15 +66,76 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupSearchFilter()
         setupBottomNavigation()
+        loadConcerts()
     }
 
     private fun setupRecyclerView() {
-        allConcerts = getDummyConcerts()
         concertAdapter = ConcertAdapter(allConcerts) { concert ->
             Toast.makeText(this, "Selected: ${concert.title}", Toast.LENGTH_SHORT).show()
         }
         rvConcerts.layoutManager = LinearLayoutManager(this)
         rvConcerts.adapter = concertAdapter
+    }
+
+    private fun loadConcerts() {
+        // First try loading cached concerts from SQLite database
+        val localConcerts = dbHelper.getAllConcerts()
+        if (localConcerts.isNotEmpty()) {
+            allConcerts = localConcerts
+            concertAdapter.updateData(allConcerts)
+        }
+
+        // Fetch latest concert data from Volley JSON API
+        fetchConcertsFromApi()
+    }
+
+    private fun fetchConcertsFromApi() {
+        val requestQueue = Volley.newRequestQueue(this)
+        val jsonArrayRequest = JsonArrayRequest(
+            Request.Method.GET,
+            API_URL,
+            null,
+            { response ->
+                try {
+                    val apiConcerts = mutableListOf<Concert>()
+                    for (i in 0 until response.length()) {
+                        val obj = response.getJSONObject(i)
+                        val concert = Concert(
+                            concertId = obj.optInt("concertId"),
+                            title = obj.optString("title"),
+                            artist = obj.optString("artist"),
+                            venue = obj.optString("venue"),
+                            city = obj.optString("city"),
+                            latitude = obj.optDouble("latitude", 0.0),
+                            longitude = obj.optDouble("longitude", 0.0),
+                            date = obj.optString("date"),
+                            price = obj.optInt("price"),
+                            image = obj.optString("image"),
+                            description = obj.optString("description"),
+                            stock = obj.optInt("stock")
+                        )
+                        apiConcerts.add(concert)
+                    }
+
+                    if (apiConcerts.isNotEmpty()) {
+                        allConcerts = apiConcerts
+                        dbHelper.saveConcerts(apiConcerts)
+                        concertAdapter.updateData(allConcerts)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            },
+            { error ->
+                error.printStackTrace()
+                if (allConcerts.isEmpty()) {
+                    allConcerts = getDummyConcerts()
+                    concertAdapter.updateData(allConcerts)
+                }
+            }
+        )
+
+        requestQueue.add(jsonArrayRequest)
     }
 
     private fun setupSearchFilter() {
@@ -120,7 +189,7 @@ class MainActivity : AppCompatActivity() {
     private fun getDummyConcerts(): List<Concert> {
         return listOf(
             Concert(
-                id = 1,
+                concertId = 1,
                 title = "Music of the Spheres Tour",
                 artist = "Coldplay",
                 venue = "GBK Stadium",
@@ -131,7 +200,7 @@ class MainActivity : AppCompatActivity() {
                 stock = 50
             ),
             Concert(
-                id = 2,
+                concertId = 2,
                 title = "+-=÷x Tour",
                 artist = "Ed Sheeran",
                 venue = "JIS Stadium",
@@ -142,7 +211,7 @@ class MainActivity : AppCompatActivity() {
                 stock = 30
             ),
             Concert(
-                id = 3,
+                concertId = 3,
                 title = "The Eras Tour",
                 artist = "Taylor Swift",
                 venue = "National Stadium",
@@ -153,7 +222,7 @@ class MainActivity : AppCompatActivity() {
                 stock = 15
             ),
             Concert(
-                id = 4,
+                concertId = 4,
                 title = "Born Pink World Tour",
                 artist = "BLACKPINK",
                 venue = "GBK Stadium",

@@ -3,6 +3,7 @@ package com.example.concertx.adapter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.concertx.R
@@ -16,6 +17,7 @@ class ConcertAdapter(
 ) : RecyclerView.Adapter<ConcertAdapter.ConcertViewHolder>() {
 
     class ConcertViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val ivConcertPoster: ImageView = itemView.findViewById(R.id.ivConcertPoster)
         val tvConcertTitle: TextView = itemView.findViewById(R.id.tvConcertTitle)
         val tvConcertArtist: TextView = itemView.findViewById(R.id.tvConcertArtist)
         val tvConcertDateLocation: TextView = itemView.findViewById(R.id.tvConcertDateLocation)
@@ -37,6 +39,14 @@ class ConcertAdapter(
         val rupiahFormat = NumberFormat.getCurrencyInstance(Locale.Builder().setLanguage("id").setRegion("ID").build())
         holder.tvConcertPrice.text = rupiahFormat.format(concert.price)
         holder.tvStock.text = "Stock: ${concert.stock}"
+
+        if (concert.image.isNotEmpty()) {
+            val context = holder.itemView.context
+            val resourceId = context.resources.getIdentifier(concert.image, "drawable", context.packageName)
+            if (resourceId != 0) {
+                holder.ivConcertPoster.setImageResource(resourceId)
+            }
+        }
 
         holder.itemView.setOnClickListener {
             onItemClick(concert)
