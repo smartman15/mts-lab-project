@@ -1,17 +1,17 @@
-
 package com.example.concertx.database
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.content.ContentValues
+import com.example.concertx.model.Concert
 
 class DatabaseHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "ConcertX.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
     }
 
     // Enable Foreign Key
@@ -132,7 +132,7 @@ class DatabaseHelper(context: Context) :
     }
 
     // Save Concerts to SQLite Database
-    fun saveConcerts(concerts: List<com.example.concertx.model.Concert>) {
+    fun saveConcerts(concerts: List<Concert>) {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -162,13 +162,13 @@ class DatabaseHelper(context: Context) :
     }
 
     // Read all Concerts from SQLite Database
-    fun getAllConcerts(): List<com.example.concertx.model.Concert> {
-        val concertList = mutableListOf<com.example.concertx.model.Concert>()
+    fun getAllConcerts(): List<Concert> {
+        val concertList = mutableListOf<Concert>()
         val db = readableDatabase
         val cursor = db.rawQuery("SELECT * FROM Concerts", null)
         if (cursor.moveToFirst()) {
             do {
-                val concert = com.example.concertx.model.Concert(
+                val concert = Concert(
                     concertId = cursor.getInt(cursor.getColumnIndexOrThrow("ConcertID")),
                     title = cursor.getString(cursor.getColumnIndexOrThrow("Title")),
                     artist = cursor.getString(cursor.getColumnIndexOrThrow("Artist")),
@@ -187,6 +187,31 @@ class DatabaseHelper(context: Context) :
         }
         cursor.close()
         return concertList
+    }
+
+    // Read a single Concert by ConcertID from SQLite Database
+    fun getConcertById(concertId: Int): Concert? {
+        val db = readableDatabase
+        val cursor = db.rawQuery("SELECT * FROM Concerts WHERE ConcertID = ?", arrayOf(concertId.toString()))
+        var concert: Concert? = null
+        if (cursor.moveToFirst()) {
+            concert = Concert(
+                concertId = cursor.getInt(cursor.getColumnIndexOrThrow("ConcertID")),
+                title = cursor.getString(cursor.getColumnIndexOrThrow("Title")),
+                artist = cursor.getString(cursor.getColumnIndexOrThrow("Artist")),
+                venue = cursor.getString(cursor.getColumnIndexOrThrow("Venue")),
+                city = cursor.getString(cursor.getColumnIndexOrThrow("City")),
+                latitude = cursor.getDouble(cursor.getColumnIndexOrThrow("Latitude")),
+                longitude = cursor.getDouble(cursor.getColumnIndexOrThrow("Longitude")),
+                date = cursor.getString(cursor.getColumnIndexOrThrow("Date")),
+                price = cursor.getInt(cursor.getColumnIndexOrThrow("Price")),
+                image = cursor.getString(cursor.getColumnIndexOrThrow("Image")),
+                description = cursor.getString(cursor.getColumnIndexOrThrow("Description")),
+                stock = cursor.getInt(cursor.getColumnIndexOrThrow("Stock"))
+            )
+        }
+        cursor.close()
+        return concert
     }
 
     // Upgrade Database

@@ -71,7 +71,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupRecyclerView() {
         concertAdapter = ConcertAdapter(allConcerts) { concert ->
-            Toast.makeText(this, "Selected: ${concert.title}", Toast.LENGTH_SHORT).show()
+            val intent = Intent(this, ConcertDetailActivity::class.java).apply {
+                putExtra(ConcertDetailActivity.EXTRA_CONCERT_ID, concert.concertId)
+            }
+            startActivity(intent)
         }
         rvConcerts.layoutManager = LinearLayoutManager(this)
         rvConcerts.adapter = concertAdapter
@@ -82,6 +85,10 @@ class MainActivity : AppCompatActivity() {
         val localConcerts = dbHelper.getAllConcerts()
         if (localConcerts.isNotEmpty()) {
             allConcerts = localConcerts
+            concertAdapter.updateData(allConcerts)
+        } else {
+            allConcerts = getDummyConcerts()
+            dbHelper.saveConcerts(allConcerts)
             concertAdapter.updateData(allConcerts)
         }
 
@@ -130,6 +137,7 @@ class MainActivity : AppCompatActivity() {
                 error.printStackTrace()
                 if (allConcerts.isEmpty()) {
                     allConcerts = getDummyConcerts()
+                    dbHelper.saveConcerts(allConcerts)
                     concertAdapter.updateData(allConcerts)
                 }
             }

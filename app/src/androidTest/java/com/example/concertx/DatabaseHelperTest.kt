@@ -1,0 +1,65 @@
+package com.example.concertx
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.concertx.database.DatabaseHelper
+import com.example.concertx.model.Concert
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DatabaseHelperTest {
+
+    private lateinit var dbHelper: DatabaseHelper
+
+    @Before
+    fun setUp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        dbHelper = DatabaseHelper(context)
+    }
+
+    @After
+    fun tearDown() {
+        dbHelper.close()
+    }
+
+    @Test
+    fun database_saveAndGetConcertById_isCorrect() {
+        val testConcert = Concert(
+            concertId = 999,
+            title = "Test Concert Tour",
+            artist = "Test Artist",
+            venue = "Test Venue",
+            city = "Test City",
+            latitude = -6.1234,
+            longitude = 106.5678,
+            date = "2026-12-31",
+            price = 500000,
+            image = "test_image",
+            description = "Test Description",
+            stock = 50
+        )
+
+        dbHelper.saveConcerts(listOf(testConcert))
+
+        val retrieved = dbHelper.getConcertById(999)
+        assertNotNull(retrieved)
+        assertEquals(999, retrieved?.concertId)
+        assertEquals("Test Concert Tour", retrieved?.title)
+        assertEquals("Test Artist", retrieved?.artist)
+        assertEquals(-6.1234, retrieved?.latitude ?: 0.0, 0.0001)
+        assertEquals(500000, retrieved?.price)
+        assertEquals(50, retrieved?.stock)
+    }
+
+    @Test
+    fun database_getConcertById_notFound_returnsNull() {
+        val retrieved = dbHelper.getConcertById(-999)
+        assertNull(retrieved)
+    }
+}
