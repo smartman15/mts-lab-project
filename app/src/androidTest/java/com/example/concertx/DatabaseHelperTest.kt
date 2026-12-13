@@ -6,8 +6,10 @@ import com.example.concertx.database.DatabaseHelper
 import com.example.concertx.model.Concert
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,5 +63,46 @@ class DatabaseHelperTest {
     fun database_getConcertById_notFound_returnsNull() {
         val retrieved = dbHelper.getConcertById(-999)
         assertNull(retrieved)
+    }
+
+    @Test
+    fun database_transactionCrud_worksAndUpdatesStock() {
+        val uniqueUser = "tx_user_${System.currentTimeMillis()}"
+        assertTrue(dbHelper.registerUser("tx@example.com", uniqueUser, "081234567890", "password123"))
+        val userId = dbHelper.getUserId(uniqueUser)
+        assertTrue(userId > 0)
+
+        val testConcert = Concert(
+            concertId = 998,
+            title = "Transaction Test Concert",
+            artist = "Test Artist",
+            venue = "Indonesia Arena",
+            city = "Jakarta",
+            latitude = -6.2153,
+            longitude = 106.8036,
+            date = "2026-12-31",
+            price = 500000,
+            image = "",
+            description = "Test Description",
+            stock = 10
+        )
+        dbHelper.saveConcerts(listOf(testConcert))
+
+        assertFalse(dbHelper.purchaseTickets(userId, 998, 11))
+        assertTrue(dbHelper.purchaseTickets(userId, 998, 3))
+
+        val updatedConcert = dbHelper.getConcertById(998)
+        assertEquals(7, updatedConcert?.stock)
+
+        val transactions = dbHelper.getTransactionsByUserId(userId)
+        assertEquals(1, transactions.size)
+        val txId = transactions.first().transactionId
+        assertEquals(3, transactions.first().quantity)
+
+        assertTrue(dbHelper.updateTransactionQuantity(txId, 5))
+        assertEquals(5, dbHelper.getTransactionsByUserId(userId).first().quantity)
+
+        assertTrue(dbHelper.deleteTransaction(txId))
+        assertTrue(dbHelper.getTransactionsByUserId(userId).isEmpty())
     }
 }

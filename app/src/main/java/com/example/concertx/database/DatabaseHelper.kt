@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.content.ContentValues
 import com.example.concertx.model.Concert
+import com.example.concertx.model.Transaction
 
 class DatabaseHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -213,6 +214,110 @@ class DatabaseHelper(context: Context) :
         cursor.close()
         return concert
     }
+
+    /**
+     * Atomically inserts a ticket transaction and decrements the concert's available stock.
+     */
+    fun purchaseTickets(userId: Int, concertId: Int, quantity: Int): Boolean {
+        if (userId <= 0 || quantity <= 0) return false
+
+        val db = writableDatabase
+        db.beginTransaction()
+        return try {
+            val currentStock = db.rawQuery(
+                "SELECT Stock FROM Concerts WHERE ConcertID = ?",
+                arrayOf(concertId.toString())
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else null
+            } ?: return false
+
+            if (currentStock < quantity) return false
+
+            val transactionValues = ContentValues().apply {
+                put("UserID", userId)
+                put("ConcertID", concertId)
+                put("Quantity", quantity)
+            }
+            val insertedId = db.insert(""""Transaction"""", null, transactionValues)
+            if (insertedId == -1L) return false
+
+            val stockValues = ContentValues().apply {
+                put("Stock", currentStock - quantity)
+            }
+            val updatedRows = db.update(
+                "Concerts",
+                stockValues,
+                "ConcertID = ?",
+                arrayOf(concertId.toString())
+            )
+            if (updatedRows <= 0) return false
+
+            db.setTransactionSuccessful()
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /**
+     * Returns all transactions for the given user joined with concert details.
+     */
+    fun getTransactionsByUserId(userId: Int): List<Transaction> {
+        val transactions = mutableListOf<Transaction>()
+        val query = """
+            SELECT t.TransactionID, t.UserID, t.ConcertID, t.Quantity,
+                   c.Title, c.Venue, c.Date, c.Image
+            FROM "Transaction" t
+            INNER JOIN Concerts c ON t.ConcertID = c.ConcertID
+            WHERE t.UserID = ?
+            ORDER BY t.TransactionID DESC
+        """.trimIndent()
+
+        readableDatabase.rawQuery(query, arrayOf(userId.toString())).use { cursor ->
+            while (cursor.moveToNext()) {
+                transactions += Transaction(
+                    transactionId = cursor.getInt(cursor.getColumnIndexOrThrow("TransactionID")),
+                    userId = cursor.getInt(cursor.getColumnIndexOrThrow("UserID")),
+                    concertId = cursor.getInt(cursor.getColumnIndexOrThrow("ConcertID")),
+                    quantity = cursor.getInt(cursor.getColumnIndexOrThrow("Quantity")),
+                    concertTitle = cursor.getString(cursor.getColumnIndexOrThrow("Title")),
+                    concertVenue = cursor.getString(cursor.getColumnIndexOrThrow("Venue")),
+                    concertDate = cursor.getString(cursor.getColumnIndexOrThrow("Date")),
+                    concertImage = cursor.getString(cursor.getColumnIndexOrThrow("Image")) ?: ""
+                )
+            }
+        }
+        return transactions.toList()
+    }
+
+    /**
+     * Updates the ticket quantity for an existing transaction.
+     */
+    fun updateTransactionQuantity(transactionId: Int, newQuantity: Int): Boolean {
+        if (newQuantity <= 0) return false
+        val values = ContentValues().apply {
+            put("Quantity", newQuantity)
+        }
+        return writableDatabase.update(
+            """"Transaction"""",
+            values,
+            "TransactionID = ?",
+            arrayOf(transactionId.toString())
+        ) > 0
+    }
+
+    /**
+     * Deletes a transaction by its TransactionID.
+     */
+    fun deleteTransaction(transactionId: Int): Boolean =
+        writableDatabase.delete(
+            """"Transaction"""",
+            "TransactionID = ?",
+            arrayOf(transactionId.toString())
+        ) > 0
 
     // Upgrade Database
     override fun onUpgrade(

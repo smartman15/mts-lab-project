@@ -1,12 +1,18 @@
 package com.example.concertx
 
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.example.concertx.database.DatabaseHelper
+import com.example.concertx.utils.QuantityValidationResult
+import com.example.concertx.utils.SessionManager
+import com.example.concertx.utils.TransactionValidator
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -46,7 +52,9 @@ class ConcertDetailActivity : AppCompatActivity() {
         val tvDetailDescription = findViewById<TextView>(R.id.tvDetailDescription)
         val tvDetailPrice = findViewById<TextView>(R.id.tvDetailPrice)
         val tvDetailStock = findViewById<TextView>(R.id.tvDetailStock)
+        val etQuantity = findViewById<EditText>(R.id.etQuantity)
         val btnBuyTicket = findViewById<Button>(R.id.btnBuyTicket)
+        val sessionManager = SessionManager(this)
 
         tvDetailTitle.text = concert.title
         tvDetailArtist.text = concert.artist
@@ -65,8 +73,43 @@ class ConcertDetailActivity : AppCompatActivity() {
             }
         }
 
+        btnBuyTicket.isEnabled = false
+        etQuantity.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                btnBuyTicket.isEnabled = TransactionValidator.isPositiveQuantity(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+
         btnBuyTicket.setOnClickListener {
-            Toast.makeText(this, "Proceeding to purchase for ${concert.title}", Toast.LENGTH_SHORT).show()
+            val userId = sessionManager.getUserId()
+            if (userId <= 0) {
+                Toast.makeText(this, "User session invalid. Please log in again.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            val latestConcert = dbHelper.getConcertById(concertId) ?: concert
+            when (val validation = TransactionValidator.validateQuantity(etQuantity.text.toString(), latestConcert.stock)) {
+                is QuantityValidationResult.Invalid -> {
+                    Toast.makeText(this, validation.message, Toast.LENGTH_SHORT).show()
+                }
+                is QuantityValidationResult.Valid -> {
+                    val success = dbHelper.purchaseTickets(userId, latestConcert.concertId, validation.quantity)
+                    if (success) {
+                        val updatedStock = (latestConcert.stock - validation.quantity).coerceAtLeast(0)
+                        tvDetailStock.text = "Stock: $updatedStock tickets left"
+                        etQuantity.text.clear()
+                        Toast.makeText(
+                            this,
+                            "Successfully purchased ${validation.quantity} ticket(s) for ${latestConcert.title}!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(this, "Failed to process purchase. Please try again.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 }

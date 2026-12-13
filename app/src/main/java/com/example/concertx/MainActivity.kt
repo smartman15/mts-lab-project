@@ -4,31 +4,41 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonArrayRequest
 import com.android.volley.toolbox.Volley
 import com.example.concertx.adapter.ConcertAdapter
+import com.example.concertx.adapter.TransactionAdapter
 import com.example.concertx.database.DatabaseHelper
 import com.example.concertx.model.Concert
+import com.example.concertx.model.Transaction
 import com.example.concertx.utils.SessionManager
 import com.google.android.material.bottomnavigation.BottomNavigationView
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var scrollView: NestedScrollView
+    private lateinit var layoutTransactions: View
     private lateinit var tvGreeting: TextView
     private lateinit var etSearch: EditText
     private lateinit var rvConcerts: RecyclerView
+    private lateinit var rvTransactions: RecyclerView
+    private lateinit var tvEmptyTransactions: TextView
     private lateinit var bottomNavigation: BottomNavigationView
 
     private lateinit var sessionManager: SessionManager
     private lateinit var dbHelper: DatabaseHelper
     private lateinit var concertAdapter: ConcertAdapter
+    private lateinit var transactionAdapter: TransactionAdapter
     private var allConcerts: List<Concert> = emptyList()
 
     companion object {
@@ -56,17 +66,30 @@ class MainActivity : AppCompatActivity() {
 
         val username = sessionManager.getUsername() ?: intent.getStringExtra(EXTRA_USERNAME) ?: "User"
 
+        scrollView = findViewById(R.id.scrollView)
+        layoutTransactions = findViewById(R.id.layoutTransactions)
         tvGreeting = findViewById(R.id.tvGreeting)
         etSearch = findViewById(R.id.etSearch)
         rvConcerts = findViewById(R.id.rvConcerts)
+        rvTransactions = findViewById(R.id.rvTransactions)
+        tvEmptyTransactions = findViewById(R.id.tvEmptyTransactions)
         bottomNavigation = findViewById(R.id.bottomNavigation)
 
         tvGreeting.text = "Hello, $username! 👋"
 
         setupRecyclerView()
+        setupTransactionsRecyclerView()
         setupSearchFilter()
         setupBottomNavigation()
         loadConcerts()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshConcertsFromDatabase()
+        if (layoutTransactions.visibility == View.VISIBLE) {
+            loadTransactions()
+        }
     }
 
     private fun setupRecyclerView() {
@@ -78,6 +101,58 @@ class MainActivity : AppCompatActivity() {
         }
         rvConcerts.layoutManager = LinearLayoutManager(this)
         rvConcerts.adapter = concertAdapter
+    }
+
+    private fun setupTransactionsRecyclerView() {
+        transactionAdapter = TransactionAdapter(
+            transactions = emptyList(),
+            onUpdateQuantity = { transaction, newQuantity ->
+                if (dbHelper.updateTransactionQuantity(transaction.transactionId, newQuantity)) {
+                    Toast.makeText(this, "Transaction quantity updated!", Toast.LENGTH_SHORT).show()
+                    loadTransactions()
+                } else {
+                    Toast.makeText(this, "Failed to update transaction.", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDeleteClick = { transaction ->
+                confirmDeleteTransaction(transaction)
+            }
+        )
+        rvTransactions.layoutManager = LinearLayoutManager(this)
+        rvTransactions.adapter = transactionAdapter
+    }
+
+    private fun confirmDeleteTransaction(transaction: Transaction) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete Transaction")
+            .setMessage("Are you sure you want to delete the transaction for \"${transaction.concertTitle}\"?")
+            .setPositiveButton("Delete") { _, _ ->
+                if (dbHelper.deleteTransaction(transaction.transactionId)) {
+                    Toast.makeText(this, "Transaction deleted.", Toast.LENGTH_SHORT).show()
+                    loadTransactions()
+                } else {
+                    Toast.makeText(this, "Failed to delete transaction.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun loadTransactions() {
+        val userId = sessionManager.getUserId()
+        val transactions = if (userId > 0) dbHelper.getTransactionsByUserId(userId) else emptyList()
+        transactionAdapter.updateData(transactions)
+        val isEmpty = transactions.isEmpty()
+        tvEmptyTransactions.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        rvTransactions.visibility = if (isEmpty) View.GONE else View.VISIBLE
+    }
+
+    private fun refreshConcertsFromDatabase() {
+        val localConcerts = dbHelper.getAllConcerts()
+        if (localConcerts.isNotEmpty()) {
+            allConcerts = localConcerts
+            filterConcerts(etSearch.text.toString())
+        }
     }
 
     private fun loadConcerts() {
@@ -173,11 +248,15 @@ class MainActivity : AppCompatActivity() {
         bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_home -> {
-                    Toast.makeText(this, "Home selected", Toast.LENGTH_SHORT).show()
+                    scrollView.visibility = View.VISIBLE
+                    layoutTransactions.visibility = View.GONE
+                    refreshConcertsFromDatabase()
                     true
                 }
                 R.id.nav_transactions -> {
-                    Toast.makeText(this, "Transactions feature coming soon!", Toast.LENGTH_SHORT).show()
+                    scrollView.visibility = View.GONE
+                    layoutTransactions.visibility = View.VISIBLE
+                    loadTransactions()
                     true
                 }
                 R.id.nav_profile -> {
