@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
+    // Reads MAPS_API_KEY from local.properties into the manifest
+    alias(libs.plugins.secrets.gradle.plugin)
 }
 
 android {
@@ -31,12 +33,18 @@ android {
     }
 }
 
+secrets {
+    // Committed fallback so the project builds even without local.properties
+    defaultPropertiesFileName = "local.defaults.properties"
+}
+
 dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
+    implementation(libs.play.services.maps)
     implementation("com.android.volley:volley:1.2.1")
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)

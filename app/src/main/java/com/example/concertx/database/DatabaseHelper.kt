@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.content.ContentValues
 import com.example.concertx.model.Concert
 import com.example.concertx.model.Transaction
+import com.example.concertx.model.User
 
 class DatabaseHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -132,6 +133,25 @@ class DatabaseHelper(context: Context) :
         }
     }
 
+    // Read a single User by UserID (password is not returned)
+    fun getUserById(userId: Int): User? {
+        return readableDatabase.rawQuery(
+            "SELECT UserID, Email, Username, PhoneNumber FROM Users WHERE UserID = ?",
+            arrayOf(userId.toString())
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                User(
+                    userId = cursor.getInt(0),
+                    email = cursor.getString(1) ?: "",
+                    username = cursor.getString(2) ?: "",
+                    phoneNumber = cursor.getString(3) ?: ""
+                )
+            } else {
+                null
+            }
+        }
+    }
+
     // Save Concerts to SQLite Database
     fun saveConcerts(concerts: List<Concert>) {
         val db = writableDatabase
@@ -163,10 +183,21 @@ class DatabaseHelper(context: Context) :
     }
 
     // Read all Concerts from SQLite Database
-    fun getAllConcerts(): List<Concert> {
+    fun getAllConcerts(): List<Concert> = queryConcerts("SELECT * FROM Concerts", null)
+
+    // Search cached Concerts by title, artist, or city (case-insensitive, partial match)
+    fun searchConcerts(keyword: String): List<Concert> {
+        val pattern = "%${keyword.trim()}%"
+        return queryConcerts(
+            "SELECT * FROM Concerts WHERE Title LIKE ? OR Artist LIKE ? OR City LIKE ?",
+            arrayOf(pattern, pattern, pattern)
+        )
+    }
+
+    private fun queryConcerts(sql: String, args: Array<String>?): List<Concert> {
         val concertList = mutableListOf<Concert>()
         val db = readableDatabase
-        val cursor = db.rawQuery("SELECT * FROM Concerts", null)
+        val cursor = db.rawQuery(sql, args)
         if (cursor.moveToFirst()) {
             do {
                 val concert = Concert(
