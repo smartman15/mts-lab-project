@@ -33,6 +33,11 @@ android {
     }
 }
 
+secrets {
+    // Committed fallback so the project builds even without local.properties
+    defaultPropertiesFileName = "local.defaults.properties"
+}
+
 dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
