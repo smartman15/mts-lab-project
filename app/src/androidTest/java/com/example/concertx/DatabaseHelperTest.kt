@@ -66,6 +66,42 @@ class DatabaseHelperTest {
     }
 
     @Test
+    fun database_searchConcerts_matchesTitleArtistCity() {
+        val testConcert = Concert(
+            concertId = 997,
+            title = "Zzsearch Unique Tour",
+            artist = "Qqartist",
+            venue = "Test Venue",
+            city = "Xxcity",
+            date = "2026-12-31",
+            price = 100000,
+            description = "Test Description",
+            stock = 5
+        )
+        dbHelper.saveConcerts(listOf(testConcert))
+
+        assertTrue(dbHelper.searchConcerts("zzSEARCH").any { it.concertId == 997 })
+        assertTrue(dbHelper.searchConcerts("qqart").any { it.concertId == 997 })
+        assertTrue(dbHelper.searchConcerts("xxCity").any { it.concertId == 997 })
+        assertTrue(dbHelper.searchConcerts("no-such-concert-keyword").isEmpty())
+    }
+
+    @Test
+    fun database_getUserById_returnsProfileData() {
+        val uniqueUser = "profile_user_${System.currentTimeMillis()}"
+        assertTrue(dbHelper.registerUser("profile@example.com", uniqueUser, "081298765432", "password123"))
+        val userId = dbHelper.getUserId(uniqueUser)
+
+        val user = dbHelper.getUserById(userId)
+        assertNotNull(user)
+        assertEquals(uniqueUser, user?.username)
+        assertEquals("profile@example.com", user?.email)
+        assertEquals("081298765432", user?.phoneNumber)
+
+        assertNull(dbHelper.getUserById(-1))
+    }
+
+    @Test
     fun database_transactionCrud_worksAndUpdatesStock() {
         val uniqueUser = "tx_user_${System.currentTimeMillis()}"
         assertTrue(dbHelper.registerUser("tx@example.com", uniqueUser, "081234567890", "password123"))

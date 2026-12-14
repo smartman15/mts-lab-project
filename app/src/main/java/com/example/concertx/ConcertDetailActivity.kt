@@ -13,6 +13,11 @@ import com.example.concertx.database.DatabaseHelper
 import com.example.concertx.utils.QuantityValidationResult
 import com.example.concertx.utils.SessionManager
 import com.example.concertx.utils.TransactionValidator
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.SupportMapFragment
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MarkerOptions
+import com.google.android.material.appbar.MaterialToolbar
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -27,6 +32,9 @@ class ConcertDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_concert_detail)
+
+        // Back button in the top bar returns to the previous page
+        findViewById<MaterialToolbar>(R.id.toolbarDetail).setNavigationOnClickListener { finish() }
 
         dbHelper = DatabaseHelper(this)
 
@@ -71,6 +79,15 @@ class ConcertDetailActivity : AppCompatActivity() {
             if (resourceId != 0) {
                 ivDetailPoster.setImageResource(resourceId)
             }
+        }
+
+        // Google Maps: show a marker at the concert venue
+        val mapFragment = supportFragmentManager.findFragmentById(R.id.mapFragment) as SupportMapFragment
+        mapFragment.getMapAsync { googleMap ->
+            val venueLocation = LatLng(concert.latitude, concert.longitude)
+            googleMap.addMarker(MarkerOptions().position(venueLocation).title(concert.venue))
+            googleMap.moveCamera(CameraUpdateFactory.newLatLngZoom(venueLocation, 15f))
+            googleMap.uiSettings.isZoomControlsEnabled = true
         }
 
         btnBuyTicket.isEnabled = false

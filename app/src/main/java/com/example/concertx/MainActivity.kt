@@ -2,10 +2,9 @@ package com.example.concertx
 
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.View
-import android.widget.EditText
+import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -28,8 +27,12 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var scrollView: NestedScrollView
     private lateinit var layoutTransactions: View
+    private lateinit var layoutProfile: View
     private lateinit var tvGreeting: TextView
-    private lateinit var etSearch: EditText
+    private lateinit var ivSearch: ImageView
+    private lateinit var cardFeatured: View
+    private lateinit var tvFeaturedTitle: TextView
+    private lateinit var tvFeaturedDate: TextView
     private lateinit var rvConcerts: RecyclerView
     private lateinit var rvTransactions: RecyclerView
     private lateinit var tvEmptyTransactions: TextView
@@ -43,7 +46,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_USERNAME = "extra_username"
-        private const val API_URL = "https://gist.githubusercontent.com/axelkrnwn/31139c9cfee4acee3a36907a8c7e/raw/f4be1d6783d4331363e92b1bc450bf77259ea07c/concertx.json"
+        private const val API_URL = "https://gist.githubusercontent.com/axelkrnwn/31139c9cfee4aca4acee3a36907a8c7e/raw/f4be1d6783d4331363e92b1bc450bf77259ea07c/concertx.json"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,8 +71,12 @@ class MainActivity : AppCompatActivity() {
 
         scrollView = findViewById(R.id.scrollView)
         layoutTransactions = findViewById(R.id.layoutTransactions)
+        layoutProfile = findViewById(R.id.layoutProfile)
         tvGreeting = findViewById(R.id.tvGreeting)
-        etSearch = findViewById(R.id.etSearch)
+        ivSearch = findViewById(R.id.ivSearch)
+        cardFeatured = findViewById(R.id.cardFeatured)
+        tvFeaturedTitle = findViewById(R.id.tvFeaturedTitle)
+        tvFeaturedDate = findViewById(R.id.tvFeaturedDate)
         rvConcerts = findViewById(R.id.rvConcerts)
         rvTransactions = findViewById(R.id.rvTransactions)
         tvEmptyTransactions = findViewById(R.id.tvEmptyTransactions)
@@ -79,8 +86,9 @@ class MainActivity : AppCompatActivity() {
 
         setupRecyclerView()
         setupTransactionsRecyclerView()
-        setupSearchFilter()
+        setupSearchIcon()
         setupBottomNavigation()
+        setupProfileSection()
         loadConcerts()
     }
 
@@ -151,21 +159,26 @@ class MainActivity : AppCompatActivity() {
         val localConcerts = dbHelper.getAllConcerts()
         if (localConcerts.isNotEmpty()) {
             allConcerts = localConcerts
-            filterConcerts(etSearch.text.toString())
+            showConcerts()
+        }
+    }
+
+    private fun showConcerts() {
+        concertAdapter.updateData(allConcerts)
+
+        // Featured banner shows the first concert from the database
+        val featured = allConcerts.firstOrNull()
+        cardFeatured.visibility = if (featured == null) View.GONE else View.VISIBLE
+        if (featured != null) {
+            tvFeaturedTitle.text = featured.title
+            tvFeaturedDate.text = "${featured.date} • ${featured.venue}, ${featured.city}"
         }
     }
 
     private fun loadConcerts() {
         // First try loading cached concerts from SQLite database
-        val localConcerts = dbHelper.getAllConcerts()
-        if (localConcerts.isNotEmpty()) {
-            allConcerts = localConcerts
-            concertAdapter.updateData(allConcerts)
-        } else {
-            allConcerts = getDummyConcerts()
-            dbHelper.saveConcerts(allConcerts)
-            concertAdapter.updateData(allConcerts)
-        }
+        allConcerts = dbHelper.getAllConcerts()
+        showConcerts()
 
         // Fetch latest concert data from Volley JSON API
         fetchConcertsFromApi()
@@ -200,9 +213,9 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     if (apiConcerts.isNotEmpty()) {
-                        allConcerts = apiConcerts
                         dbHelper.saveConcerts(apiConcerts)
-                        concertAdapter.updateData(allConcerts)
+                        allConcerts = dbHelper.getAllConcerts()
+                        showConcerts()
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -211,9 +224,7 @@ class MainActivity : AppCompatActivity() {
             { error ->
                 error.printStackTrace()
                 if (allConcerts.isEmpty()) {
-                    allConcerts = getDummyConcerts()
-                    dbHelper.saveConcerts(allConcerts)
-                    concertAdapter.updateData(allConcerts)
+                    Toast.makeText(this, "Failed to load concerts. Please check your connection.", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -221,51 +232,28 @@ class MainActivity : AppCompatActivity() {
         requestQueue.add(jsonArrayRequest)
     }
 
-    private fun setupSearchFilter() {
-        etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                filterConcerts(s.toString())
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-    }
-
-    private fun filterConcerts(query: String) {
-        val filteredList = if (query.isEmpty()) {
-            allConcerts
-        } else {
-            allConcerts.filter { concert ->
-                concert.title.contains(query, ignoreCase = true) ||
-                        concert.artist.contains(query, ignoreCase = true) ||
-                        concert.city.contains(query, ignoreCase = true)
-            }
+    private fun setupSearchIcon() {
+        ivSearch.setOnClickListener {
+            startActivity(Intent(this, SearchActivity::class.java))
         }
-        concertAdapter.updateData(filteredList)
     }
 
     private fun setupBottomNavigation() {
         bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_home -> {
-                    scrollView.visibility = View.VISIBLE
-                    layoutTransactions.visibility = View.GONE
+                    showSection(scrollView)
                     refreshConcertsFromDatabase()
                     true
                 }
                 R.id.nav_transactions -> {
-                    scrollView.visibility = View.GONE
-                    layoutTransactions.visibility = View.VISIBLE
+                    showSection(layoutTransactions)
                     loadTransactions()
                     true
                 }
                 R.id.nav_profile -> {
-                    sessionManager.logoutUser()
-                    Toast.makeText(this, "Logged out successfully!", Toast.LENGTH_SHORT).show()
-                    val intent = Intent(this, LoginActivity::class.java)
-                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    startActivity(intent)
-                    finish()
+                    showSection(layoutProfile)
+                    loadProfile()
                     true
                 }
                 else -> false
@@ -273,52 +261,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun getDummyConcerts(): List<Concert> {
-        return listOf(
-            Concert(
-                concertId = 1,
-                title = "Music of the Spheres Tour",
-                artist = "Coldplay",
-                venue = "GBK Stadium",
-                city = "Jakarta",
-                date = "15 Nov 2025",
-                price = 1500000,
-                description = "Experience Coldplay's incredible live performance.",
-                stock = 50
-            ),
-            Concert(
-                concertId = 2,
-                title = "+-=÷x Tour",
-                artist = "Ed Sheeran",
-                venue = "JIS Stadium",
-                city = "Jakarta",
-                date = "02 Mar 2025",
-                price = 1200000,
-                description = "Ed Sheeran performing live in Jakarta.",
-                stock = 30
-            ),
-            Concert(
-                concertId = 3,
-                title = "The Eras Tour",
-                artist = "Taylor Swift",
-                venue = "National Stadium",
-                city = "Singapore",
-                date = "10 Mar 2025",
-                price = 2500000,
-                description = "Taylor Swift live in Singapore.",
-                stock = 15
-            ),
-            Concert(
-                concertId = 4,
-                title = "Born Pink World Tour",
-                artist = "BLACKPINK",
-                venue = "GBK Stadium",
-                city = "Jakarta",
-                date = "20 Apr 2025",
-                price = 1800000,
-                description = "BLACKPINK world tour performance.",
-                stock = 40
-            )
-        )
+    private fun showSection(section: View) {
+        scrollView.visibility = if (section == scrollView) View.VISIBLE else View.GONE
+        layoutTransactions.visibility = if (section == layoutTransactions) View.VISIBLE else View.GONE
+        layoutProfile.visibility = if (section == layoutProfile) View.VISIBLE else View.GONE
+    }
+
+    private fun setupProfileSection() {
+        findViewById<Button>(R.id.btnLogout).setOnClickListener {
+            confirmLogout()
+        }
+    }
+
+    private fun loadProfile() {
+        val user = dbHelper.getUserById(sessionManager.getUserId())
+        findViewById<TextView>(R.id.tvProfileUsername).text = user?.username ?: "-"
+        findViewById<TextView>(R.id.tvProfileEmail).text = user?.email ?: "-"
+        findViewById<TextView>(R.id.tvProfilePhone).text = user?.phoneNumber ?: "-"
+    }
+
+    private fun confirmLogout() {
+        AlertDialog.Builder(this)
+            .setTitle("Logout")
+            .setMessage("Are you sure you want to log out?")
+            .setPositiveButton("Logout") { _, _ ->
+                sessionManager.logoutUser()
+                Toast.makeText(this, "Logged out successfully!", Toast.LENGTH_SHORT).show()
+                val intent = Intent(this, LoginActivity::class.java)
+                intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                startActivity(intent)
+                finish()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }
